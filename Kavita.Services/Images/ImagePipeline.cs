@@ -126,27 +126,53 @@ public class ImagePipeline(ILogger<ImagePipeline> logger) : IImagePipeline
 
     private static StagedImage StageStream(Stream stream, ImageProfile profile, ImagePolicy policy, EncodeFormat format, string tmpPath)
     {
-        if (stream.CanSeek) stream.Position = 0;
-        using var source = Image.NewFromStream(stream);
-
-        var target = GetThumbnailTarget(source, profile, policy);
-        if (target is not { } t)
+        // A non-seekable stream is buffered once: the JXL sniff has to rewind, and JXL needs the whole payload
+        MemoryStream? buffered = null;
+        if (!stream.CanSeek)
         {
-            return Save(source, source, tmpPath, format);
+            buffered = new MemoryStream();
+            stream.CopyTo(buffered);
+            buffered.Position = 0;
+            stream = buffered;
         }
 
-        using var thumbnail = source.ThumbnailImage(t.Width, t.Height, size: t.Size, crop: t.Crop);
         try
         {
-            return Save(thumbnail, source, tmpPath, format);
-        }
-        catch (VipsException)
-        {
-            // Saving a PDF cover decoded from a stream can fail: https://github.com/kleisauke/net-vips/issues/234
-            if (stream.CanSeek) stream.Position = 0;
-            using var retry = Image.ThumbnailStream(stream, t.Width, height: t.Height, size: t.Size, crop: t.Crop);
+            stream.Position = 0;
 
-            return Save(retry, source, tmpPath, format);
+            // The shipped libvips has no jxlload, so a JXL stream is decoded out of process
+            if (JxlCodec.LooksLikeJxl(stream))
+            {
+                using var jxl = new MemoryStream();
+                stream.CopyTo(jxl);
+                return StageImage(JxlCodec.Open(jxl.ToArray()), profile, policy, format, tmpPath);
+            }
+
+            using var source = Image.NewFromStream(stream);
+
+            var target = GetThumbnailTarget(source, profile, policy);
+            if (target is not { } t)
+            {
+                return Save(source, source, tmpPath, format);
+            }
+
+            using var thumbnail = source.ThumbnailImage(t.Width, t.Height, size: t.Size, crop: t.Crop);
+            try
+            {
+                return Save(thumbnail, source, tmpPath, format);
+            }
+            catch (VipsException)
+            {
+                // Saving a PDF cover decoded from a stream can fail: https://github.com/kleisauke/net-vips/issues/234
+                stream.Position = 0;
+                using var retry = Image.ThumbnailStream(stream, t.Width, height: t.Height, size: t.Size, crop: t.Crop);
+
+                return Save(retry, source, tmpPath, format);
+            }
+        }
+        finally
+        {
+            buffered?.Dispose();
         }
     }
 

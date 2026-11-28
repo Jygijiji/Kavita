@@ -17,6 +17,8 @@ export class EncodeFormatPipe implements PipeTransform {
         return 'AVIF';
       case EncodeFormat.JPEG:
         return 'JPEG';
+      case EncodeFormat.JXL:
+        return 'JPEG XL';
     }
   }
 

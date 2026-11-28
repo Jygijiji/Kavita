@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Kavita.API.Services;
 using Kavita.API.Store;
 using Kavita.Common.Extensions;
+using Kavita.Server.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -79,7 +80,7 @@ public class BaseApiController : ControllerBase
         Response.Headers.ETag = etag;
         Response.Headers.CacheControl = $"private, max-age={maxAge}, stale-while-revalidate={maxAge}";
 
-        var contentType = MimeTypeMap.GetMimeType(Path.GetExtension(path));
+        var contentType = ImageMimeTypes.ForPath(path);
         return PhysicalFile(path, contentType, Path.GetFileName(path), enableRangeProcessing: true);
     }
 
@@ -92,7 +93,7 @@ public class BaseApiController : ControllerBase
     {
         if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return NotFound();
 
-        var contentType = MimeTypeMap.GetMimeType(Path.GetExtension(path));
+        var contentType = ImageMimeTypes.ForPath(path);
         return PhysicalFile(path, contentType, Path.GetFileName(path), enableRangeProcessing: true);
     }
 

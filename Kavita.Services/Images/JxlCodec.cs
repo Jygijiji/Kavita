@@ -76,6 +76,25 @@ public static class JxlCodec
     public static bool IsJxlBuffer(byte[] data) => data.Length >= 2 && IsJxlHeader(data);
 
     /// <summary>
+    /// Sniffs the start of a stream for the JXL signature. A seekable stream is rewound afterwards; a non-seekable
+    /// one is left just past the sniffed bytes, so callers must buffer it themselves.
+    /// </summary>
+    public static bool LooksLikeJxl(Stream stream)
+    {
+        Span<byte> header = stackalloc byte[12];
+        var read = 0;
+        while (read < header.Length)
+        {
+            var chunk = stream.Read(header[read..]);
+            if (chunk == 0) break;
+            read += chunk;
+        }
+
+        if (stream.CanSeek) stream.Position = 0;
+        return IsJxlHeader(header[..read]);
+    }
+
+    /// <summary>
     /// Opens an image for NetVips, decoding JXL through djxl when the native loader is absent.
     /// </summary>
     /// <returns>The image, or throws <see cref="NotSupportedException"/> when JXL is present but undecodable here</returns>
