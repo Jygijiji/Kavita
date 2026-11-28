@@ -29,7 +29,7 @@ public class ImagePipeline(ILogger<ImagePipeline> logger) : IImagePipeline
     public ImageWriteResult Copy(string sourcePath, ImageKind kind, string directory, string fileName)
     {
         int width, height;
-        using (var header = Image.NewFromFile(sourcePath, access: Enums.Access.Sequential))
+        using (var header = JxlCodec.Open(sourcePath))
         {
             width = header.Width;
             height = header.Height;
@@ -66,9 +66,9 @@ public class ImagePipeline(ILogger<ImagePipeline> logger) : IImagePipeline
 
         return StageAndMove(directory, fileName, tmpPath =>
         {
-            using var source = Image.NewFromBuffer(sourceBytes);
+            using var source = JxlCodec.Open(sourceBytes);
             using var shrunk = box is { } b
-                ? Image.ThumbnailBuffer(sourceBytes, b.Width, height: b.Height, size: Enums.Size.Down)
+                ? source.ThumbnailImage(b.Width, height: b.Height, size: Enums.Size.Down)
                 : null;
 
             return Save(shrunk ?? source, source, tmpPath, policy.Format.ForKind(kind));
@@ -99,29 +99,28 @@ public class ImagePipeline(ILogger<ImagePipeline> logger) : IImagePipeline
         switch (source)
         {
             case ImageSource.FromFile file:
-            {
-                using var header = Image.NewFromFile(file.Path, access: Enums.Access.Sequential);
-                var target = GetThumbnailTarget(header, profile, policy);
-                using var thumbnail = target is { } t
-                    ? Image.Thumbnail(file.Path, t.Width, height: t.Height, size: t.Size, crop: t.Crop)
-                    : null;
-
-                return Save(thumbnail ?? header, header, tmpPath, format);
-            }
+                return StageImage(JxlCodec.Open(file.Path), profile, policy, format, tmpPath);
             case ImageSource.FromBytes bytes:
-            {
-                using var header = Image.NewFromBuffer(bytes.Data);
-                var target = GetThumbnailTarget(header, profile, policy);
-                using var thumbnail = target is { } t
-                    ? Image.ThumbnailBuffer(bytes.Data, t.Width, height: t.Height, size: t.Size, crop: t.Crop)
-                    : null;
-
-                return Save(thumbnail ?? header, header, tmpPath, format);
-            }
+                return StageImage(JxlCodec.Open(bytes.Data), profile, policy, format, tmpPath);
             case ImageSource.FromStream fromStream:
                 return StageStream(fromStream.Stream, profile, policy, format, tmpPath);
             default:
                 throw new ArgumentOutOfRangeException(nameof(source), source.GetType().Name, null);
+        }
+    }
+
+    /// <summary>
+    /// Thumbnails and saves an image that is already open, whatever the container it arrived in
+    /// </summary>
+    private static StagedImage StageImage(Image header, ImageProfile profile, ImagePolicy policy, EncodeFormat format, string tmpPath)
+    {
+        using (header)
+        {
+            var target = GetThumbnailTarget(header, profile, policy);
+            if (target is not { } t) return Save(header, header, tmpPath, format);
+
+            using var thumbnail = header.ThumbnailImage(t.Width, t.Height, size: t.Size, crop: t.Crop);
+            return Save(thumbnail, header, tmpPath, format);
         }
     }
 
@@ -185,6 +184,10 @@ public class ImagePipeline(ILogger<ImagePipeline> logger) : IImagePipeline
             case EncodeFormat.JPEG:
                 // Jpegsave flattens transparency onto black, so a cover with a see-through background would turn black
                 output.Jpegsave(path, background: [255, 255, 255]);
+                break;
+            case EncodeFormat.JXL:
+                // Native jxlsave when libvips has it, otherwise libjxl's cjxl; both lossless
+                JxlCodec.Save(output, path);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(format), format, null);

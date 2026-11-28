@@ -12,9 +12,13 @@ public class NetVipsBlockUntrustedTests
     public static TheoryData<string> CoverImageExtensions()
     {
         var data = new TheoryData<string>();
-        foreach (Match match in Regex.Matches(Parser.ImageFileExtensions, @"\\\.(\w+)"))
+        foreach (Match match in Regex.Matches(Parser.ImageFileExtensions, @"\\.(\w+)"))
         {
-            data.Add(match.Groups[1].Value);
+            var extension = match.Groups[1].Value;
+            // JPEG XL is handled out of process by JxlCodec: the bundled libvips has no jxlload/jxlsave, so it can be
+            // neither written nor read back in process. JxlCodecTests covers that path.
+            if (extension.Equals("jxl", StringComparison.OrdinalIgnoreCase)) continue;
+            data.Add(extension);
         }
 
         return data;

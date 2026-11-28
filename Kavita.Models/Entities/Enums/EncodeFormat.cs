@@ -12,4 +12,6 @@ public enum EncodeFormat
     AVIF = 2,
     [Description("JPEG")]
     JPEG = 3,
+    [Description("JPEG XL")]
+    JXL = 4,
 }

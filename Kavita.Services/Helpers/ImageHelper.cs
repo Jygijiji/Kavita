@@ -7,6 +7,7 @@ using Kavita.Models.DTOs;
 using Kavita.Models.Entities.Enums;
 using Kavita.Models.Extensions;
 using Kavita.Models.Images;
+using Kavita.Services.Images;
 using NetVips;
 using Image = NetVips.Image;
 
@@ -31,7 +32,10 @@ public static class ImageHelper
         }
         catch (VipsException)
         {
-            return null;
+            // The bundled libvips has no jxlload, so JXL covers arrive through djxl instead
+            return JxlCodec.IsJxlFile(filePath) && JxlCodec.TryGetSize(filePath, out _, out _)
+                ? JxlCodec.Extension
+                : null;
         }
     }
 
@@ -49,7 +53,17 @@ public static class ImageHelper
         }
         catch (VipsException)
         {
-            return null;
+            if (!JxlCodec.IsJxlBuffer(bytes)) return null;
+
+            try
+            {
+                using var decoded = JxlCodec.Open(bytes);
+                return new ImageHeader(JxlCodec.Extension, decoded.Width, decoded.Height);
+            }
+            catch (NotSupportedException)
+            {
+                return null;
+            }
         }
     }
 
@@ -62,6 +76,8 @@ public static class ImageHelper
             "jpegload" or "jpegload_buffer" => ".jpg",
             "webpload" or "webpload_buffer" => ".webp",
             "gifload" or "gifload_buffer" => ".gif",
+            // Only present when libvips is built with libjxl; JxlCodec covers the builds that are not
+            "jxlload" or "jxlload_buffer" => ".jxl",
             // heifload also opens HEIC, which browsers can't show
             "heifload" or "heifload_buffer" when image.Contains("heif-compression") && (string) image.Get("heif-compression") == "av1" => ".avif",
             _ => null,

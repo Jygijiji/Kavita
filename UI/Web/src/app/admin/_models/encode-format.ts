@@ -4,7 +4,8 @@ export enum EncodeFormat {
     PNG = 0,
     WebP = 1,
     AVIF = 2,
-    JPEG = 3
+    JPEG = 3,
+    JXL = 4
 }
 
 export const allEncodeFormats = allEnums(EncodeFormat);

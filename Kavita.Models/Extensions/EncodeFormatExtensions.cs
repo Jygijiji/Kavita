@@ -14,6 +14,7 @@ public static class EncodeFormatExtensions
             EncodeFormat.WEBP => ".webp",
             EncodeFormat.AVIF => ".avif",
             EncodeFormat.JPEG => ".jpg",
+            EncodeFormat.JXL => ".jxl",
             _ => throw new ArgumentOutOfRangeException(nameof(encodeFormat), encodeFormat, null)
         };
     }

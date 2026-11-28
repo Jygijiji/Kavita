@@ -13,6 +13,7 @@ using Kavita.Models.DTOs.Reader;
 using Kavita.Models.Entities;
 using Kavita.Models.Entities.Enums;
 using Kavita.Services.Scanner;
+using Kavita.Services.Images;
 using Microsoft.Extensions.Logging;
 using NetVips;
 
@@ -60,15 +61,24 @@ public class CacheService(
             for (var i = 0; i < files.Length; i++)
             {
                 var file = files[i];
-                using var image = Image.NewFromFile(file, memory: false, access: Enums.Access.SequentialUnbuffered);
-                dimensions.Add(new FileDimensionDto()
+                try
                 {
-                    PageNumber = i,
-                    Height = image.Height,
-                    Width = image.Width,
-                    IsWide = image.Width > image.Height,
-                    FileName = file.Replace(cachePath, string.Empty)
-                });
+                    // JxlCodec opens JXL through djxl when the bundled libvips can't read it
+                    using var image = JxlCodec.Open(file);
+                    dimensions.Add(new FileDimensionDto()
+                    {
+                        PageNumber = i,
+                        Height = image.Height,
+                        Width = image.Width,
+                        IsWide = image.Width > image.Height,
+                        FileName = file.Replace(cachePath, string.Empty)
+                    });
+                }
+                catch (Exception ex) when (ex is VipsException or NotSupportedException)
+                {
+                    // A page Kavita cannot measure should not cost the rest of the book its dimensions
+                    logger.LogDebug(ex, "Could not read the dimensions of {File}", file);
+                }
             }
         }
         catch (Exception ex)

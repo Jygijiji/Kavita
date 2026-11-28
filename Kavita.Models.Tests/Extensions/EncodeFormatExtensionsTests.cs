@@ -14,7 +14,8 @@ public class EncodeFormatExtensionsTests
             { EncodeFormat.PNG, ".png" },
             { EncodeFormat.WEBP, ".webp" },
             { EncodeFormat.AVIF, ".avif" },
-            { EncodeFormat.JPEG, ".jpg" }
+            { EncodeFormat.JPEG, ".jpg" },
+            { EncodeFormat.JXL, ".jxl" }
         };
 
         // Act & Assert
